@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {loadModule} from './test-module-loader.mjs';
+const {reportNextWork}=await import(loadModule('lib/asset-next-work.ts'));
+const {groupCloseoutFindings}=await import(loadModule('lib/closeout-navigator.ts'));
+const asset={id:'a',projectId:'p',name:'F1'},base={id:'r',projectId:'p',reportType:'t',fields:{equipmentId:'a'},updatedAt:'2026-01-01',createdBy:'me',status:'Draft'},data={reports:[base],requirements:[],reviews:[],evidence:[]};
+assert.equal(reportNextWork(asset,'t',data,'me').action,'Resume my draft');
+assert.equal(reportNextWork(asset,'t',data,'other').create,true);
+assert.match(reportNextWork(asset,'t',data,'other').message,/Another inspector/);
+assert.equal(reportNextWork({...asset,id:'different'},'t',data,'me').record,undefined);
+data.reports=[{...base,status:'Complete',evidence:{x:['e']}}];data.requirements=[{panelId:'a',projectId:'p',reportAttachments:true}];
+assert.equal(reportNextWork(asset,'t',data,'me').action,'Start replacement report');
+data.evidence=[{id:'e',projectId:'other',recordId:'r',recordKind:'report'}];assert.equal(reportNextWork(asset,'t',data,'me').create,true);
+data.evidence[0].projectId='p';assert.match(reportNextWork(asset,'t',data,'me').message,/awaiting/);
+data.reviews=[{recordId:'r',recordKind:'report',decision:'Accepted'}];assert.match(reportNextWork(asset,'t',data,'me').message,/accepted/);
+const groups=groupCloseoutFindings([{kind:'QA',recordId:'r',recordKind:'report'},{kind:'Evidence',recordId:'r',recordKind:'report'},{kind:'Setup'}],{...data,panels:[asset],inspections:[]},'p');assert.equal(groups[0].id,'a');assert.equal(groups[0].findings.length,2);assert.equal(groups[1].id,'project');assert.equal(groups.flatMap(g=>g.findings).length,3);
+assert.equal(groupCloseoutFindings([{recordId:'r',recordKind:'report'}],{...data,panels:[asset],inspections:[]},'other')[0].id,'project');
+console.log('Next-work linkage, ownership, immutable evidence replacement and lossless closeout grouping passed.');
