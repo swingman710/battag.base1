@@ -17,3 +17,4 @@ outputs/
 .dev.vars*
 .vercel
 .env*
+next-env.d.ts
