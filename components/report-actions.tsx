@@ -1,4 +1,5 @@
 'use client';
+import {PUBLIC_ORIGIN} from '../lib/public-url';
 import {useEffect,useState} from 'react';
 import {Download,Share2,Link2,FolderUp,Mail} from 'lucide-react';
 import {ProjectReport} from '../lib/project-reports';
@@ -8,7 +9,7 @@ export default function ReportActions({report}:{report:ProjectReport}){
  useEffect(()=>{let active=true;fetch('/api/report-archive').then(r=>r.json()).then((d:any)=>{if(active)setConfigured(d.configured===true);}).catch(()=>{});return()=>{active=false;};},[]);
  if(!['Complete','Deficiencies'].includes(report.status))return null;
  const endpoint='/api/report-export?id='+encodeURIComponent(report.id);
- const link=()=>new URL('/project-report?id='+encodeURIComponent(report.id),location.origin).toString();
+ const link=()=>new URL('/project-report?id='+encodeURIComponent(report.id),PUBLIC_ORIGIN).toString();
  async function copy(){try{await navigator.clipboard.writeText(link());setMessage('Report link copied. Recipients must have access to this application.');}catch{setManualLink(link());setMessage('Copy the report link below. Recipients must have application access.');}}
  async function share(){setMessage('');if(!navigator.share){await copy();return;}setBusy(true);try{const res=await fetch(endpoint);if(!res.ok){const d:any=await res.json();throw Error(d.error||'Unable to prepare report.');}const file=new File([await res.blob()],'BEI_'+report.reportType+'_'+report.id.replace(/[^a-zA-Z0-9_-]/g,'-')+'.pdf',{type:'application/pdf'});if(navigator.canShare?.({files:[file]})){await navigator.share({files:[file],title:reportDefinitions[report.reportType].title});setMessage('Report file handed to your device’s share menu.');}else{await navigator.share({url:link(),title:reportDefinitions[report.reportType].title});setMessage('Report link shared. Recipients need application access.');}}catch(e){if(!(e instanceof Error&&e.name==='AbortError'))setMessage('Sharing was unavailable. Use Download PDF to attach the report, or Copy link.');}finally{setBusy(false);}}
  async function download(format:'pdf'|'json'){setBusy(true);setMessage('');try{const res=await fetch(endpoint+'&format='+format);if(!res.ok){const d:any=await res.json();throw Error(d.error||'Download failed.');}const file=await res.blob(),objectURL=URL.createObjectURL(file),a=document.createElement('a');a.href=objectURL;const header=res.headers.get('Content-Disposition')||'';a.download=header.match(/filename="([^"]+)"/)?.[1]||'BEI_Report.'+format;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(objectURL),10000);setMessage('Download prepared. Check your browser downloads or device Files app.');}catch(e){setMessage(e instanceof Error?e.message:'Download failed. Please retry.');}finally{setBusy(false);}}

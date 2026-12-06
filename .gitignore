@@ -1,0 +1,19 @@
+node_modules/
+.next/
+dist/
+outputs/
+.vercel/
+.wrangler/
+.vinext/
+.sites-runtime/
+*.tsbuildinfo
+.DS_Store
+
+# secrets
+.env
+.env*.local
+.env.*
+!.env.example
+.dev.vars*
+.vercel
+.env*
