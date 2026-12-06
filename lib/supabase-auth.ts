@@ -1,0 +1,14 @@
+import {authFetch} from './supabase-server';
+export const ACCESS_COOKIE='bei-access',REFRESH_COOKIE='bei-refresh';
+export type Session={access_token:string;refresh_token:string;expires_in:number;user?:unknown};
+export type AuthUser={id:string;email:string;user_metadata?:{full_name?:string;name?:string}};
+function isRecord(value:unknown):value is Record<string,unknown>{return typeof value==='object'&&value!==null&&!Array.isArray(value);}
+const list=(value:string|undefined)=>(value||'').split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+export const isAdmin=(email:string)=>list(process.env.QAQC_ADMIN_EMAILS).includes(email.toLowerCase());
+export const approved=(email:string)=>isAdmin(email)||list(process.env.QAQC_ALLOWED_EMAILS).includes(email.toLowerCase());
+// Optional IT-maintained identity mapping keeps existing record ownership stable after a backup restore.
+export function stableActorId(user:AuthUser){const raw=process.env.QAQC_LEGACY_ACTOR_IDS;if(!raw)return user.id;let map:Record<string,string>;try{map=JSON.parse(raw);}catch{throw Error('Company identity mapping is invalid.');}if(!map||typeof map!=='object'||Array.isArray(map)||Object.values(map).some(v=>typeof v!=='string'||!v||v.length>500)||new Set(Object.values(map)).size!==Object.values(map).length)throw Error('Company identity mapping is invalid.');return Object.hasOwn(map,user.email.toLowerCase())?map[user.email.toLowerCase()]:user.id;}
+export const cookieOptions={httpOnly:true,secure:process.env.NODE_ENV==='production',sameSite:'lax' as const,path:'/'};
+export function cookieValue(h:Headers,name:string){return (h.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(name+'='))?.slice(name.length+1)||'';}
+export async function verifyUser(token:string):Promise<AuthUser|null>{if(!token)return null;const r=await authFetch('user',{headers:{Authorization:'Bearer '+token}});if(!r.ok){if(r.status===401||r.status===403)return null;throw Error('Company sign-in is temporarily unavailable.');}const u:unknown=await r.json();if(!isRecord(u)||typeof u.id!=='string'||typeof u.email!=='string'||!approved(u.email))return null;const metadata=u.user_metadata;return {...u,id:u.id,email:u.email,user_metadata:isRecord(metadata)?{...metadata,full_name:typeof metadata.full_name==='string'?metadata.full_name:undefined,name:typeof metadata.name==='string'?metadata.name:undefined}:undefined};}
+export async function sessionGrant(grant:'password'|'refresh_token',body:Record<string,string>):Promise<Session|null>{const r=await authFetch('token?grant_type='+grant,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});if(!r.ok)return null;const d:unknown=await r.json();if(!isRecord(d)||typeof d.access_token!=='string'||typeof d.refresh_token!=='string'||typeof d.expires_in!=='number')return null;return {...d,access_token:d.access_token,refresh_token:d.refresh_token,expires_in:d.expires_in};}

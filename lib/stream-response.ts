@@ -1,0 +1,3 @@
+// Vercel supports streaming large responses without changing their payload or filename.
+export function streamBytes(value:Uint8Array|string){const bytes=typeof value==='string'?new TextEncoder().encode(value):value;let offset=0;return new ReadableStream<Uint8Array>({pull(controller){if(offset>=bytes.length){controller.close();return;}const end=Math.min(offset+256*1024,bytes.length);controller.enqueue(bytes.subarray(offset,end));offset=end;}});}
+export function streamJson(value:unknown,headers:HeadersInit={}){const h=new Headers(headers);h.set('Content-Type','application/json');return new Response(streamBytes(JSON.stringify(value)),{headers:h});}
