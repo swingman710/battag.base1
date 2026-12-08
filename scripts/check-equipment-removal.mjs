@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import {loadModule} from './test-module-loader.mjs';
+const {projectView}=await import(loadModule('lib/projects.ts'));
+const {equipmentDependencies}=await import(loadModule('lib/equipment-removal.ts'));
+const row=(kind,data)=>({kind,data:JSON.stringify(data)});
+const p={id:'job',name:'Job',number:'1',location:''};
+const a={id:'asset',projectId:'job',project:'Job',name:'P1',type:'Normal',location:'Room'};
+const records=[row('project',p),row('panel',a)];
+assert.equal(projectView(records).panels.length,1);
+assert.equal(equipmentDependencies(records,'asset','job').length,0);
+const archived=[records[0],row('panel',{...a,archivedAt:'2026-12-07',archiveReason:'Duplicate'})];
+assert.equal(projectView(archived).panels.length,0);
+assert.equal(projectView(archived).archivedPanels[0].id,'asset');
+assert.equal(projectView([records[0],row('panel',{...a,archivedAt:null})]).panels[0].id,'asset');
+for(const [kind,fields] of [['inspection',{panelId:'asset'}],['report',{fields:{equipmentId:'asset'}}],['link',{toId:'asset'}],['task',{panelId:'asset'}],['reference',{panelId:'asset'}]])assert.equal(equipmentDependencies([...records,row(kind,{projectId:'job',...fields})],'asset','job').length,1);
+console.log('Passed equipment archive projection, stable ID restore and dependency detection.');

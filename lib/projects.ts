@@ -1,5 +1,5 @@
 export type Project={requiredReportTypes?:string[];turnoverConfigured?:boolean;revision?:number;members?:{email:string;role:'manager'|'reviewer'|'inspector'}[];id:string;name:string;number:string;location:string;createdAt?:string;deletedAt?:string|null;legacy?:boolean;basis?:Record<string,string>};
-export type Equipment={revision?:number;id:string;name:string;project:string;projectId?:string;location:string;type:string;voltage:string;source:string;assetClass?:'equipment'|'feeder'|'branch';details?:Record<string,string>;sample?:boolean};
+export type Equipment={archivedAt?:string|null;archiveReason?:string|null;revision?:number;id:string;name:string;project:string;projectId?:string;location:string;type:string;voltage:string;source:string;assetClass?:'equipment'|'feeder'|'branch';details?:Record<string,string>;sample?:boolean};
 export const legacyProjectId=(name:string)=>'legacy-'+encodeURIComponent(name.trim().toLowerCase());
 export const projectIdFor=(item:{projectId?:string;project:string})=>item.projectId||legacyProjectId(item.project);
 export const categories=[
@@ -25,7 +25,7 @@ export function projectView(rows:{kind:string;data:string}[]){
  for(const item of [...panels,...inspections,...reports]){const id=projectIdFor(item);if(!projects.has(id)&&!item.projectId)projects.set(id,{id,name:item.project,number:'',location:'',legacy:true});}
  const normalize=(item:any)=>{const id=projectIdFor(item);return {...item,projectId:id,project:projects.get(id)?.name||item.project};};
  const active=(item:any)=>{const p=projects.get(projectIdFor(item));return !!p&&!p.deletedAt;};
- return {projects:[...projects.values()].filter(p=>!p.deletedAt),deletedProjects:[...projects.values()].filter(p=>!!p.deletedAt),panels:panels.filter(active).map(normalize),inspections:inspections.filter(active).map(normalize),reports:reports.filter(active).map(normalize)};
+ return {projects:[...projects.values()].filter(p=>!p.deletedAt),deletedProjects:[...projects.values()].filter(p=>!!p.deletedAt),panels:panels.filter(p=>active(p)&&!p.archivedAt).map(normalize),archivedPanels:panels.filter(p=>active(p)&&!!p.archivedAt).map(normalize),inspections:inspections.filter(active).map(normalize),reports:reports.filter(active).map(normalize)};
 }
 export function fieldEquipment(equipment:Equipment[],projectId:string,categoryId:string){const category=categories.find(c=>c.id===categoryId);return equipment.filter(e=>projectIdFor(e)===projectId&&(!category||category.types.includes(e.type)));}
 export function categoryURL(origin:string,projectId:string,categoryId:string){if(!categories.some(c=>c.id===categoryId))throw Error('Invalid equipment category.');const url=new URL('/',origin);url.searchParams.set('project',projectId);url.searchParams.set('category',categoryId);return url.toString();}

@@ -1,4 +1,4 @@
-import {streamJson} from '../../../lib/stream-response';
+import {equipmentDependencies} from '../../../lib/equipment-removal';
 import {assertRequestActor} from '../../../lib/request-identity';
 import {assuranceMutation,revisionWrites} from '../../../lib/asset-assurance';
 import {productivityMutation} from '../../../lib/productivity';
@@ -12,14 +12,13 @@ import {templates,templateVersion,checklistDefinitions,templateMeta,sourceCatalo
 import {inspectionValidation} from '../../../lib/inspection-validation';
 import {reportDefinitions,reportVersion,reportIssues,reportHasFailures} from '../../../lib/project-reports';
 import {projectView,projectIdFor,Project} from '../../../lib/projects';
-export async function GET(req:Request){try{const actor=await actorFromHeaders(req.headers),{rows,view,allowed}=await authorizedWorkspace(actor);const filter=(a:any[])=>a.filter(i=>allowed.has(i.projectId));const extra=(kind:string)=>filter(rows.filter(r=>r.kind===kind).map(r=>JSON.parse(r.data)));const signature=rows.flatMap(r=>{const v=JSON.parse(r.data),projectId=r.kind==='project'?v.id:v.projectId;if(!allowed.has(projectId)||(r.kind==='feedback'&&v.createdBy!==actor.id&&!canManage(roleFor(actor,view.projects.find(p=>p.id===projectId)))))return [];return [[r.id,v.revision||0,v.updatedAt||v.at||v.sentAt||v.generatedAt||'legacy']];}).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));const etag='\"'+await sha(jsonBytes(['workspace-v25',actor,signature]))+'\"';if(req.headers.get('If-None-Match')===etag)return new Response(null,{status:304,headers:{ETag:etag,'Cache-Control':'private, no-store'}});const stored=extra('issue');const derived=[...view.inspections.flatMap(i=>issuesForRecord('inspection',i)),...view.reports.flatMap(i=>issuesForRecord('report',i))].filter(i=>allowed.has(i.projectId)&&!stored.some(s=>s.id===i.id));return streamJson({...view,projects:view.projects.filter(p=>allowed.has(p.id)),deletedProjects:view.deletedProjects.filter(p=>allowed.has(p.id)),panels:filter(view.panels),inspections:filter(view.inspections),reports:filter(view.reports),issues:[...stored,...derived],reviews:extra('review'),links:extra('link'),requirements:extra('requirement'),impacts:extra('impact'),setups:extra('setup'),labelBatches:extra('label-batch'),tasks:extra('task'),references:extra('reference'),feedback:extra('feedback').filter(f=>f.createdBy===actor.id||canManage(roleFor(actor,view.projects.find(p=>p.id===f.projectId)))),evidence:extra('evidence'),audit:extra('audit').filter(a=>a.recordKind!=='feedback'||a.after?.createdBy===actor.id||canManage(roleFor(actor,view.projects.find(p=>p.id===a.projectId)))).slice(-1000).map(({before,after,...rest}:any)=>rest),session:actor,roles:Object.fromEntries(view.projects.map(p=>[p.id,roleFor(actor,p)]))},{'Cache-Control':'private, no-store',ETag:etag});}catch(e){return accessError(e);}}
+export async function GET(req:Request){try{const actor=await actorFromHeaders(req.headers),{rows,view,allowed}=await authorizedWorkspace(actor);const filter=(a:any[])=>a.filter(i=>allowed.has(i.projectId));const extra=(kind:string)=>filter(rows.filter(r=>r.kind===kind).map(r=>JSON.parse(r.data)));const signature=rows.flatMap(r=>{const v=JSON.parse(r.data),projectId=r.kind==='project'?v.id:v.projectId;if(!allowed.has(projectId)||(r.kind==='feedback'&&v.createdBy!==actor.id&&!canManage(roleFor(actor,view.projects.find(p=>p.id===projectId)))))return [];return [[r.id,v.revision||0,v.updatedAt||v.at||v.sentAt||v.generatedAt||'legacy']];}).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));const etag='\"'+await sha(jsonBytes(['workspace-v25',actor,signature]))+'\"';if(req.headers.get('If-None-Match')===etag)return new Response(null,{status:304,headers:{ETag:etag,'Cache-Control':'private, no-store'}});const stored=extra('issue');const derived=[...view.inspections.flatMap(i=>issuesForRecord('inspection',i)),...view.reports.flatMap(i=>issuesForRecord('report',i))].filter(i=>allowed.has(i.projectId)&&!stored.some(s=>s.id===i.id));return Response.json({...view,projects:view.projects.filter(p=>allowed.has(p.id)),deletedProjects:view.deletedProjects.filter(p=>allowed.has(p.id)),panels:filter(view.panels),archivedPanels:filter(view.archivedPanels).filter(p=>canManage(roleFor(actor,view.projects.find(x=>x.id===p.projectId)))),inspections:filter(view.inspections),reports:filter(view.reports),issues:[...stored,...derived],reviews:extra('review'),links:extra('link'),requirements:extra('requirement'),impacts:extra('impact'),setups:extra('setup'),labelBatches:extra('label-batch'),tasks:extra('task'),references:extra('reference'),feedback:extra('feedback').filter(f=>f.createdBy===actor.id||canManage(roleFor(actor,view.projects.find(p=>p.id===f.projectId)))),evidence:extra('evidence'),audit:extra('audit').filter(a=>a.recordKind!=='feedback'||a.after?.createdBy===actor.id||canManage(roleFor(actor,view.projects.find(p=>p.id===a.projectId)))).slice(-1000).map(({before,after,...rest}:any)=>rest),session:actor,roles:Object.fromEntries(view.projects.map(p=>[p.id,roleFor(actor,p)]))},{headers:{'Cache-Control':'private, no-store',ETag:etag}});}catch(e){return accessError(e);}}
 export async function POST(req:Request){try{
  const actor=await actorFromHeaders(req.headers);assertRequestActor(req,actor);
  if(req.headers.get('origin')&&req.headers.get('origin')!==new URL(req.url).origin)throw Error('ACCESS: Open this action from the application.');
  const {kind,items,action}=await req.json() as {kind:string;items:any[];action?:string};
  if(!['project','panel','inspection','report','issue','review','link','task','reference','feedback','requirement','impact','setup'].includes(kind)||!Array.isArray(items)||!items.length||items.length>(kind==='panel'?1000:500))return Response.json({error:'Invalid request.'},{status:400});
- if(action&&!['delete','restore'].includes(action))throw Error('Invalid project action.');
- if(action&&kind!=='project')throw Error('Project action requires a project.');
+ if(action&&!((kind==='project'&&['delete','restore'].includes(action))||(kind==='panel'&&['archive','restore'].includes(action))))throw Error('Invalid record action.');
  const {rows,view}=await authorizedWorkspace(actor);
  const extra=(kind:string)=>rows.filter(r=>r.kind===kind).map(r=>JSON.parse(r.data));const assuranceData={...view,requirements:extra('requirement'),reviews:extra('review'),evidence:extra('evidence')};const batchIds=new Set<string>();
  const allProjects=[...view.projects,...view.deletedProjects];const writes:Mutation[]=[];const replayed:any[]=[];const batchNames=new Set<string>();
@@ -49,6 +48,23 @@ export async function POST(req:Request){try{
    allProjects.push(item as Project);
   }
   if(kind==='panel'){
+   if(action){
+    if(!oldRecord)throw Error('Equipment not found.');
+    if(!view.projects.some(p=>p.id===projectId))throw Error('Select an active project.');
+    if((item.revision||0)!==(oldRecord.revision||0))throw Error('CONFLICT: Refresh the register before changing equipment.');
+    if(action==='archive'){
+     if(oldRecord.archivedAt)throw Error('Equipment is already removed.');
+     const reason=String(input.archiveReason||'').trim().slice(0,2000);if(!reason)throw Error('Enter a removal reason.');
+     if(equipmentDependencies(rows,item.id,projectId).length)throw Error('Equipment has linked QA/QC records, assignments or relationships. Retain it and ask the project manager to resolve its history before removal.');
+     item={...oldRecord,projectId,archivedAt:new Date().toISOString(),archiveReason:reason};
+    }else{
+     if(!oldRecord.archivedAt)throw Error('Equipment is not removed.');
+     item={...oldRecord,projectId,archivedAt:null,archiveReason:null};
+    }
+    writes.push({kind,item,previous:oldRecord,requireUnlinked:action==='archive'});continue;
+   }
+   if(oldRecord?.archivedAt)throw Error('Restore this equipment before editing or importing it.');
+   delete item.archivedAt;delete item.archiveReason;
    if(!item.name?.trim()||!item.location?.trim()||!templates[item.type])throw Error('Equipment requires a designation, location and valid type.');
    const project=view.projects.find(p=>p.id===item.projectId);if(!project)throw Error('Select an active project before adding or importing equipment.');
    item.project=project.name;item.name=item.name.trim();item.location=item.location.trim();
@@ -57,7 +73,7 @@ export async function POST(req:Request){try{
    if(cls(item.type)!=='equipment'&&(!item.details?.['From equipment']?.trim()||!item.details?.['To equipment']?.trim()||(cls(item.type)==='branch'&&!item.details?.['Source circuit']?.trim())))throw Error('Circuit records require source, destination and branch source circuit.');
    item.assetClass=cls(item.type);
    const key=project.id+'|'+cls(item.type)+'|'+item.name.toLowerCase();if(batchNames.has(key))throw Error('Duplicate equipment designation in the import.');batchNames.add(key);
-   if(view.panels.some(p=>p.id!==item.id&&p.projectId===project.id&&cls(p.type)===cls(item.type)&&p.name.trim().toLowerCase()===item.name.toLowerCase()))throw Error(`Equipment ${item.name} already exists in this project. Refresh before importing.`);
+   if([...view.panels,...view.archivedPanels].some(p=>p.id!==item.id&&p.projectId===project.id&&cls(p.type)===cls(item.type)&&p.name.trim().toLowerCase()===item.name.toLowerCase()))throw Error(`Equipment ${item.name} already exists in this project. Refresh before importing.`);
    if(existing){const old=JSON.parse(existing.data);if(old.type!==item.type&&view.inspections.some(i=>i.panelId===item.id))throw Error('Cannot change equipment type after an inspection exists. Create a new designation.');}
   }
   if(kind==='report'){
